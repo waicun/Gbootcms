@@ -35,7 +35,7 @@ jobs:
       - name: Setup Go
         uses: actions/setup-go@v5
         with:
-          go-version: '1.25'
+          go-version-file: go.mod
           cache: true
 
       - name: Build
@@ -44,14 +44,17 @@ jobs:
           GOARCH: ${{ matrix.goarch }}
           CGO_ENABLED: '0'
         run: |
-          go build -ldflags "-s -w" -o bin/${{ matrix.asset }}${{ matrix.ext }} .
+          RAW_TAG="${{ github.ref_name }}"
+          CLEAN_VER="${RAW_TAG#v}"
+          go build -ldflags "-s -w -buildid= -X 'gbootcms/core/version.Version=${CLEAN_VER}' -X 'gbootcms/core/version.GitCommit=${{ github.sha }}' -X 'gbootcms/core/version.BuildTime=$(date -u +'%Y-%m-%d')'" -trimpath -o bin/${{ matrix.asset }}${{ matrix.ext }} .
 
       - name: Package (Windows)
         if: matrix.goos == 'windows'
         run: |
-          mkdir -p dist/${{ matrix.asset }}
-          cp bin/${{ matrix.asset }}${{ matrix.ext }} dist/${{ matrix.asset }}/
-          cp config/config.json dist/${{ matrix.asset }}/
+          mkdir -p dist/${{ matrix.asset }}/bin dist/${{ matrix.asset }}/config dist/${{ matrix.asset }}/data dist/${{ matrix.asset }}/apps/admin
+          cp bin/${{ matrix.asset }}${{ matrix.ext }} dist/${{ matrix.asset }}/bin/gbootcms.exe
+          cp config/config.example.json dist/${{ matrix.asset }}/config/config.json.default
+          cp -r apps/admin/view dist/${{ matrix.asset }}/apps/admin/
           cp -r template dist/${{ matrix.asset }}/
           cp -r static dist/${{ matrix.asset }}/
           cp README.md dist/${{ matrix.asset }}/
@@ -61,9 +64,10 @@ jobs:
       - name: Package (Linux)
         if: matrix.goos == 'linux'
         run: |
-          mkdir -p dist/${{ matrix.asset }}
-          cp bin/${{ matrix.asset }}${{ matrix.ext }} dist/${{ matrix.asset }}/gbootcms
-          cp config/config.json dist/${{ matrix.asset }}/
+          mkdir -p dist/${{ matrix.asset }}/bin dist/${{ matrix.asset }}/config dist/${{ matrix.asset }}/data dist/${{ matrix.asset }}/apps/admin
+          cp bin/${{ matrix.asset }}${{ matrix.ext }} dist/${{ matrix.asset }}/bin/gbootcms
+          cp config/config.example.json dist/${{ matrix.asset }}/config/config.json.default
+          cp -r apps/admin/view dist/${{ matrix.asset }}/apps/admin/
           cp -r template dist/${{ matrix.asset }}/
           cp -r static dist/${{ matrix.asset }}/
           cp README.md dist/${{ matrix.asset }}/
@@ -74,7 +78,6 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           files: |
-            ${{ matrix.asset }}.zip
-            ${{ matrix.asset }}.tar.gz
+            ${{ matrix.asset }}.*
           generate_release_notes: true
           draft: false

@@ -2,7 +2,7 @@
 
 基於 Go 語言重構的高性能通用內容管理系統（CMS），相容 PbootCMS 模板標籤語法與 `ay_` 資料表結構。
 
-[![Go Version](https://img.shields.io/badge/Go-1.25-00ADD8?style=flat-square&logo=go)](https://go.dev/)
+[![Go Version](https://img.shields.io/badge/Go-1.26-00ADD8?style=flat-square&logo=go)](https://go.dev/)
 [![Gin Framework](https://img.shields.io/badge/Gin-v1.12-00ADD8?style=flat-square&logo=gin)](https://gin-gonic.com/)
 [![GORM](https://img.shields.io/badge/GORM-v1.31-00ADD8?style=flat-square)](https://gorm.io/)
 [![SQLite](https://img.shields.io/badge/SQLite-WAL_Mode-003B57?style=flat-square&logo=sqlite)](https://github.com/glebarez/sqlite)
@@ -73,7 +73,7 @@ go build -trimpath -ldflags="-s -w" -o bin/gbootcms .
 
 | 組件層次 | 選型方案 | 說明 |
 | :--- | :--- | :--- |
-| **開發語言** | Go 1.25 | 單一靜態二進制部署，記憶體開銷低 |
+| **開發語言** | Go 1.26 | 單一靜態二進制部署，記憶體開銷低 |
 | **Web 核心** | Gin v1.12 | 高效 HTTP 路由分發與中介軟體管道 |
 | **資料庫引擎** | SQLite 3 (`glebarez/sqlite`) | WAL 併發模式，純 Go 驅動無須 GCC |
 | **ORM 映射** | GORM v1.31 | 關係映射，相容原版 `ay_` 前綴表結構 |
@@ -93,12 +93,12 @@ Gbootcms/
 │   ├── api/            # RESTful API 端點
 │   └── common/         # 圖片壓縮、標籤解析、中介軟體
 ├── bin/                # 編譯二進制產物
+├── bootstrap/          # 啟動引導 (database, middleware, router)
 ├── config/             # 系統設定檔 (config.json)
 ├── core/               # 核心底層 (db 連線池, 系統遙測, 外掛)
 ├── data/               # SQLite 資料庫儲存目錄
 ├── static/             # 後台樣式與上傳資源
-├── template/           # 前台模板目錄 (default, en, sc)
-├── wiki/               # 本地技術文檔庫
+├── template/           # 前台模板目錄 (default)
 ├── main.go             # 程式進入點
 └── LICENSE             # MIT 授權條款
 ```

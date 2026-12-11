@@ -10,7 +10,7 @@
 Gbootcms 是基於 PbootCMS 3.2.12 的現代化 Go 語言移植版。保留原版資料庫結構（`ay_` 前綴）、標籤語法、URL 路由規則與後台 Layui UI，用純 Go 高並發技術棧替換傳統 PHP 後端。
 
 - **模組名**：`gbootcms`（go.mod）
-- **Go 版本**：1.25.0
+- **Go 版本**：1.26.0
 - **資料庫**：SQLite（`github.com/glebarez/sqlite` 純 Go 驅動，無需 CGO），預設路徑 `data/0f13e78cfb83ebff93064bc3b9b7157d.db`
 - **前台首頁**：http://localhost:8080/
 - **後台管理**：http://localhost:8080/admin
@@ -38,7 +38,7 @@ go build -trimpath -ldflags="-s -w" -o bin/gbootcms.exe .
 
 | 層次 | 選型 | 說明 |
 |------|------|------|
-| **語言** | Go 1.25 | 單一二進制原生部署，`CGO_ENABLED=0` 零外部依賴 |
+| **語言** | Go 1.26 | 單一二進制原生部署，`CGO_ENABLED=0` 零外部依賴 |
 | **Web 核心** | Gin v1.12 | 路由、中介軟體管道、RESTful API |
 | **ORM** | GORM v1.31 | 單一 `core/db/db.go` 入口，嚴格遵循 `ay_` 原版表結構 |
 | **資料庫** | SQLite (glebarez 純 Go) | WAL 高並發模式（20 讀並發 + 單寫無阻塞），免裝 GCC |
@@ -58,6 +58,10 @@ go build -trimpath -ldflags="-s -w" -o bin/gbootcms.exe .
 ```
 pbootcms-go/
 ├── main.go                          # 程序入口、中斷監聽與優雅關閉
+├── bootstrap/
+│   ├── database.go                  # DB 初始化、OnDataChange 映射、遷移與種子資料
+│   ├── middleware.go                # 安全標頭、掃描攔截、語言前綴重寫與中介軟體鏈
+│   └── router.go                    # 靜態資源、前後台/API 路由、NoRoute 與預熱
 ├── config/
 │   ├── config.go                    # 配置結構體與 Viper 單例載入
 │   └── config.json                  # 配置文件（端口、DB 路徑等）
