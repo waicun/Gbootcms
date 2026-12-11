@@ -35,10 +35,29 @@ type memCacheEntry struct {
 const maxMemCacheEntries = 2000
 
 var (
-	memCache      sync.Map // key: cacheKey(string), value: memCacheEntry
-	memCacheCount atomic.Int64
-	sfGroup       singleflight.Group
+	memCache        sync.Map // key: cacheKey(string), value: memCacheEntry
+	memCacheCount   atomic.Int64
+	sfGroup         singleflight.Group
+	cacheRuntimeMu  sync.RWMutex
+	cacheRuntimeDir = "runtime"
 )
+
+// SetCacheRuntimeDir 設定 HTML 檔案快取所使用的 runtime 根目錄
+func SetCacheRuntimeDir(dir string) {
+	if dir == "" {
+		return
+	}
+	cacheRuntimeMu.Lock()
+	cacheRuntimeDir = dir
+	cacheRuntimeMu.Unlock()
+}
+
+func getHTMLCacheDir() string {
+	cacheRuntimeMu.RLock()
+	dir := cacheRuntimeDir
+	cacheRuntimeMu.RUnlock()
+	return filepath.Join(dir, "cache")
+}
 
 func deleteMemCacheEntry(key string) {
 	if _, loaded := memCache.LoadAndDelete(key); loaded {
@@ -68,10 +87,13 @@ func storeMemCacheEntry(key string, entry memCacheEntry) {
 	if memCacheCount.Load() > maxMemCacheEntries {
 		evictExpiredMemCache()
 		if memCacheCount.Load() > maxMemCacheEntries {
-			return
+			// 若目標 key 已存在，允許覆寫更新；新 key 則受容量上限保護跳過
+			if _, exists := memCache.Load(key); !exists {
+				return
+			}
 		}
 	}
-	if _, loaded := memCache.LoadOrStore(key, entry); !loaded {
+	if _, loaded := memCache.Swap(key, entry); !loaded {
 		memCacheCount.Add(1)
 	}
 }
@@ -180,7 +202,7 @@ func ClearHTMLCache() {
 	memCacheCount.Store(0)
 
 	// 清除檔案快取
-	cacheDir := filepath.Join("runtime", "cache")
+	cacheDir := getHTMLCacheDir()
 	entries, err := os.ReadDir(cacheDir)
 	if err == nil {
 		for _, entry := range entries {
@@ -280,7 +302,7 @@ func HTMLCache() gin.HandlerFunc {
 
 		// --- 第二層：檔案緩存 ---
 		fileCacheEnabled := db.GetConfigValue("tpl_html_cache", "0") == "1"
-		cacheFile := filepath.Join("runtime", "cache", cacheKeyHash+".html")
+		cacheFile := filepath.Join(getHTMLCacheDir(), cacheKeyHash+".html")
 
 		if fileCacheEnabled {
 			if info, err := os.Stat(cacheFile); err == nil {

@@ -373,7 +373,11 @@ func (ic *IndexController) ClearCache(c *gin.Context) {
 	storage.ClearCache()
 
 	// 清除 runtime 目錄下的 pongo2 debug 文件
-	debugFiles, _ := filepath.Glob("runtime/pongo2_debug_*.html")
+	rtDir := "runtime"
+	if cfg := config.Get(); cfg != nil && cfg.App.RuntimeDir != "" {
+		rtDir = cfg.App.RuntimeDir
+	}
+	debugFiles, _ := filepath.Glob(filepath.Join(rtDir, "pongo2_debug_*.html"))
 	for _, f := range debugFiles {
 		os.Remove(f)
 	}

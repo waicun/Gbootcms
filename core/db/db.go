@@ -143,17 +143,25 @@ func InitDB(cfg *config.Config) error {
 		return err
 	}
 
-	// 註冊 HTML 緩存自動清除回調：
+	// 註冊 HTML 緩存自動清除回調
+	return RegisterHTMLCacheCallback(DB)
+}
+
+// RegisterHTMLCacheCallback 註冊 GORM Create/Update/Delete 後的 HTML 快取精準失效回調
+func RegisterHTMLCacheCallback(gormDB *gorm.DB) error {
+	if gormDB == nil {
+		return nil
+	}
 	// 基於 Cache Tag 精準失效：僅失效受影響的頁面，而非清空全部快取
 	// visits 等統計欄位更新不清除快取（否則每次瀏覽都清空快取）
-	clearHTMLCache := func(db *gorm.DB) {
-		if db.Error != nil || db.RowsAffected == 0 || OnDataChange == nil {
+	clearHTMLCache := func(tx *gorm.DB) {
+		if tx.Error != nil || tx.RowsAffected == 0 || OnDataChange == nil {
 			return
 		}
 		// 取得表名（去除 ay_ 前綴，與 skipTables 列表一致比對）
 		tableName := ""
-		if db.Statement != nil && db.Statement.Table != "" {
-			tableName = strings.TrimPrefix(db.Statement.Table, "ay_")
+		if tx.Statement != nil && tx.Statement.Table != "" {
+			tableName = strings.TrimPrefix(tx.Statement.Table, "ay_")
 		}
 
 		// 這些表的變更不影響前台 HTML 頁面（純統計/日誌/權限/系統用途）
@@ -188,17 +196,17 @@ func InitDB(cfg *config.Config) error {
 			"visits": true,
 			"login_count": true, "last_login_ip": true, "last_login_time": true, "score": true,
 		}
-		if db.Statement != nil {
+		if tx.Statement != nil {
 			// 路徑 1：Select("visits").Update(...) 設置 Selects
-			if len(db.Statement.Selects) > 0 {
-				for _, col := range db.Statement.Selects {
+			if len(tx.Statement.Selects) > 0 {
+				for _, col := range tx.Statement.Selects {
 					if skipCols[col] {
 						return
 					}
 				}
 			}
 			// 路徑 2：UpdateColumn("visits", ...) / Update("visits", ...) 設置 Dest 為 map
-			if dest, ok := db.Statement.Dest.(map[string]interface{}); ok && len(dest) > 0 {
+			if dest, ok := tx.Statement.Dest.(map[string]interface{}); ok && len(dest) > 0 {
 				allSkipped := true
 				for col := range dest {
 					if !skipCols[col] {
@@ -212,14 +220,19 @@ func InitDB(cfg *config.Config) error {
 			}
 		}
 		// 提取主鍵 ID（用於精準 tag 失效，如 content:37）
-		id := getPrimaryKeyID(db.Statement)
-		slog.Info("GORM callback → OnDataChange", "table", tableName, "id", id, "selects", db.Statement.Selects, "dest_type", fmt.Sprintf("%T", db.Statement.Dest))
+		id := getPrimaryKeyID(tx.Statement)
+		slog.Info("GORM callback → OnDataChange", "table", tableName, "id", id, "selects", tx.Statement.Selects, "dest_type", fmt.Sprintf("%T", tx.Statement.Dest))
 		OnDataChange(tableName, id)
 	}
-	DB.Callback().Create().After("gorm:create").Register("clear_html_cache", clearHTMLCache)
-	DB.Callback().Update().After("gorm:update").Register("clear_html_cache", clearHTMLCache)
-	DB.Callback().Delete().After("gorm:delete").Register("clear_html_cache", clearHTMLCache)
-
+	if err := gormDB.Callback().Create().After("gorm:create").Register("clear_html_cache", clearHTMLCache); err != nil {
+		return err
+	}
+	if err := gormDB.Callback().Update().After("gorm:update").Register("clear_html_cache", clearHTMLCache); err != nil {
+		return err
+	}
+	if err := gormDB.Callback().Delete().After("gorm:delete").Register("clear_html_cache", clearHTMLCache); err != nil {
+		return err
+	}
 	return nil
 }
 
@@ -358,7 +371,7 @@ func extractIDFromExpr(expr clause.Expression) int {
 	return 0
 }
 
-// toIntID 尷各種類型轉為正整數 ID
+// toIntID 將各種類型轉為正整數 ID
 func toIntID(v interface{}) int {
 	switch val := v.(type) {
 	case int:

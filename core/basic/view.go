@@ -17,7 +17,20 @@ var (
 	adminViewDir  string
 	templateCache map[string]*pongo2.Template
 	viewMu        sync.RWMutex
+	debugMu       sync.RWMutex
+	debugMode     bool
+	runtimeDir    = "runtime"
 )
+
+// SetDebug 設定是否輸出 Pongo2 編譯偵錯模板與 runtime 目錄路徑
+func SetDebug(enabled bool, dir string) {
+	debugMu.Lock()
+	defer debugMu.Unlock()
+	debugMode = enabled
+	if dir != "" {
+		runtimeDir = dir
+	}
+}
 
 var (
 	reInclude         = regexp.MustCompile(`\{include\s+file=['"]?([^'"{}\s]+)['"]?\}`)
@@ -128,9 +141,17 @@ func compileAdminView(tplPath string) (*pongo2.Template, error) {
 
 	htmlStr = convertPbootToPongo2(htmlStr)
 
-	debugPath := filepath.Join("runtime", "pongo2_debug_"+strings.ReplaceAll(tplPath, "/", "_"))
-	os.MkdirAll(filepath.Dir(debugPath), 0755)
-	os.WriteFile(debugPath, []byte(htmlStr), 0644)
+	debugMu.RLock()
+	writeDebug := debugMode
+	rtDir := runtimeDir
+	debugMu.RUnlock()
+
+	if writeDebug {
+		debugPath := filepath.Join(rtDir, "pongo2_debug_"+strings.ReplaceAll(tplPath, "/", "_"))
+		if err := os.MkdirAll(filepath.Dir(debugPath), 0755); err == nil {
+			_ = os.WriteFile(debugPath, []byte(htmlStr), 0644)
+		}
+	}
 
 	tmpl, err := pongo2.FromString(htmlStr)
 	if err != nil {
@@ -361,6 +382,10 @@ func renameReservedVars(html string) string {
 }
 
 func processPongo2Constants(html string) string {
+	// 防禦：去除 V{APP_VERSION} 或 v{APP_VERSION} 中的前置 V，避免因版本號已含 'v' (如 v1.0.1) 而渲染出 Vv1.0.1
+	html = strings.ReplaceAll(html, "V{APP_VERSION}", "{APP_VERSION}")
+	html = strings.ReplaceAll(html, "v{APP_VERSION}", "{APP_VERSION}")
+
 	replacements := map[string]string{
 		"{CMSNAME}":       "{{ CmsName }}",
 		"{APP_VERSION}":   "{{ AppVersion }}",
