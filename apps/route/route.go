@@ -7,6 +7,7 @@ import (
 	system "gbootcms/apps/admin/controller/system"
 	"gbootcms/apps/api"
 	"gbootcms/apps/common/middleware"
+	"gbootcms/core/version"
 
 	"github.com/gin-gonic/gin"
 )
@@ -243,8 +244,10 @@ func SetupAdminRoutes(r *gin.Engine) {
 		adminGroup.POST("/system/syslog/clearnotify", slc.ClearNotify)
 
 		upg := &system.UpgradeController{}
+		adminGroup.GET("/upgrade/index", upg.Index)
 		adminGroup.GET("/upgrade/check", upg.Check)
 		adminGroup.POST("/upgrade/apply", upg.Apply)
+		adminGroup.GET("/system/upgrade/index", upg.Index)
 		adminGroup.GET("/system/upgrade/check", upg.Check)
 		adminGroup.POST("/system/upgrade/apply", upg.Apply)
 
@@ -284,6 +287,18 @@ func SetupAdminRoutes(r *gin.Engine) {
 func SetupAPIRoutes(r *gin.Engine) {
 	// CORS 必須全域掛載，否則 Gin 在路由匹配前就返回 404 給 OPTIONS
 	r.Use(api.CORS())
+
+	// 公開健康探針與版本資訊端點（無需認證，供平滑升級健康探測輪詢）
+	r.GET("/api/version", func(c *gin.Context) {
+		c.JSON(200, gin.H{
+			"code": 1,
+			"data": gin.H{
+				"version": version.Clean(),
+				"full":    version.Full(),
+				"uptime":  version.Uptime(),
+			},
+		})
+	})
 
 	apiGroup := r.Group("/api/v1")
 	apiGroup.Use(api.APIAuth())

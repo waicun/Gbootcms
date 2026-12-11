@@ -4,11 +4,12 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
   <meta name="renderer"  content="webkit">
-  <title>{CMSNAME}管理中心-V{APP_VERSION}-{RELEASE_TIME}</title>
+  <title>{CMSNAME}管理中心-{APP_VERSION}-{RELEASE_TIME}</title>
   <link rel="shortcut icon" href="{SITE_DIR}favicon.ico" type="image/x-icon">
   <link rel="stylesheet" href="{APP_THEME_DIR}/layui/css/layui.css?v=v2.5.4">
   <link rel="stylesheet" href="{APP_THEME_DIR}/css/comm.css?v=v3.1.0">
   <script type="text/javascript" src="{APP_THEME_DIR}/js/jquery-1.12.4.min.js"></script>
+  <script type="text/javascript" src="{APP_THEME_DIR}/layui/layui.all.js?v=v2.5.4"></script>
 </head>
 
 <body class="layui-layout-body">
@@ -27,7 +28,7 @@
     <div class="layui-logo">
     <a href="{url./admin/Index/home}">
     <img src="{APP_THEME_DIR}/images/logo.png" height="30">
-	    {CMSNAME} <span class="layui-badge">V{APP_VERSION}</span>
+	    {CMSNAME} <span class="layui-badge">{APP_VERSION}</span>
     </a>
     </div>
     
@@ -53,22 +54,23 @@
     <ul class="layui-nav layui-layout-right">
     
        <li class="layui-nav-item layui-hide-xs">
-      	 <a href="{$homeURL}" target="_blank">🏠 網站主頁</a>
+      	 <a href="{$homeURL}" target="_blank"><i class="fa fa-home" aria-hidden="true"></i> 網站主頁</a>
        </li>
 
        <li class="layui-nav-item layui-hide-xs">
-       		<a href="{url./admin/deleCache/index}">🧹 清理緩存</a>
+       		<a href="{url./admin/deleCache/index}"><i class="fa fa-trash-o" aria-hidden="true"></i> 清理緩存</a>
        </li>
 
        <li class="layui-nav-item layui-hide-xs">
 	        <a href="javascript:;">
-	          👤 {$session.realname}
+	          <i class="fa fa-user-circle-o" aria-hidden="true"></i> {$session.realname}
 	        </a>
 	        <dl class="layui-nav-child">
-	          <dd><a href="{url./admin/Index/ucenter}">🔑 密碼修改</a></dd>
-	          <dd><a href="{url./admin/Index/loginOut}">🚪 退出登錄</a></dd>
+	          <dd><a href="{url./admin/Index/ucenter}"><i class="fa fa-address-card-o" aria-hidden="true"></i> 密碼修改</a></dd>
+	          <dd><a href="{url./admin/Index/loginOut}"><i class="fa fa-sign-out" aria-hidden="true"></i> 退出登錄</a></dd>
 	          {if(session('ucode')==10001)}
-	          	<dd><a href="{url./admin/Index/clearSession}" class="ajaxlink">🧹 清理會話</a></dd>
+	          	<dd><a href="{url./admin/Upgrade/index}"><i class="fa fa-cloud-upload" aria-hidden="true"></i> 在線更新</a></dd>
+	          	<dd><a href="{url./admin/Index/clearSession}" class="ajaxlink"><i class="fa fa-trash-o" aria-hidden="true"></i> 清理會話</a></dd>
 	          {/if}
 	        </dl>
       </li>
@@ -102,9 +104,6 @@
 	            		<dd><a href="{url.'.$value2->url.'}"><i class="fa [value2->ico]" aria-hidden="true"></i>[value2->name]</a></dd>
 	            	{/if}
 				{/foreach}
-				
-				{if($value->mcode=='M101' && session('ucode')==10001)}
-				{/if}
 		    {/if}
           </dl>
         </li>
@@ -113,19 +112,25 @@
 		<li style="height:1px;background:#666" class="layui-hide-sm"></li>
 		
 		<li class="layui-nav-item layui-hide-sm">
-		 <a href="{$homeURL}" target="_blank">🏠 網站主頁</a>
+		 <a href="{$homeURL}" target="_blank"><i class="fa fa-home" aria-hidden="true"></i> 網站主頁</a>
 		</li>
 		
 		<li class="layui-nav-item layui-hide-sm">
-          <a href="{url./admin/Index/ucenter}">🔑 資料修改</a>
+          <a href="{url./admin/Index/ucenter}"><i class="fa fa-address-card-o" aria-hidden="true"></i> 資料修改</a>
         </li>
 
         <li class="layui-nav-item layui-hide-sm">
-         <a href="{url./admin/deleCache/index}">🧹 清理緩存</a>
+         <a href="{url./admin/deleCache/index}"><i class="fa fa-trash-o" aria-hidden="true"></i> 清理緩存</a>
         </li>
 
+        {if(session('ucode')==10001)}
         <li class="layui-nav-item layui-hide-sm">
-         <a href="{url./admin/Index/loginOut}">🚪 退出登錄</a>
+         <a href="{url./admin/Upgrade/index}"><i class="fa fa-cloud-upload" aria-hidden="true"></i> 在線更新</a>
+        </li>
+        {/if}
+
+        <li class="layui-nav-item layui-hide-sm">
+         <a href="{url./admin/Index/loginOut}"><i class="fa fa-sign-out" aria-hidden="true"></i> 退出登錄</a>
         </li>
 
       </ul>

@@ -47,6 +47,7 @@ var pbootToGoRouteMap = map[string]string{
 	"/admin/user":     "/admin/system/user",
 	"/admin/syslog":   "/admin/system/syslog",
 	"/admin/database": "/admin/system/database",
+	"/admin/upgrade":  "/admin/system/upgrade",
 
 	// 頂級選單佔位（/admin/Mxxx/index）→ 重定向到首頁
 	"/admin/m156":  "/admin/index/home",

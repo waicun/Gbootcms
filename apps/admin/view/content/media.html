@@ -1,6 +1,4 @@
 {include file='common/head.html'}
-<!-- CSRF token（POST 請求需要） -->
-<input type="hidden" name="formcheck" id="formcheck" value="{$formcheck}">
 <style>
 .media-toolbar { display: flex; gap: 15px; padding: 12px 15px; background: #fafafa; border-bottom: 1px solid #eee; align-items: center; flex-wrap: wrap; }
 .media-toolbar .stat { font-size: 13px; color: #666; }
@@ -67,42 +65,44 @@
 <div class="layui-body">
   <div class="layui-tab layui-tab-brief" lay-filter="tab">
     <ul class="layui-tab-title">
-      <li class="layui-this">媒體庫</li>
+      <li class="layui-this" lay-id="t1">媒體庫</li>
     </ul>
     <div class="layui-tab-content" style="padding:0;">
+      <div class="layui-tab-item layui-show">
+        <!-- CSRF token（POST 請求需要） -->
+        <input type="hidden" name="formcheck" id="formcheck" value="{$formcheck}">
 
-      <div class="media-toolbar">
-        <span class="stat stat-total"><i class="fa fa-folder-open-o"></i> 總計 <b>{{ Total }}</b> 個</span>
-        <span class="stat"><i class="fa fa-database"></i> 大小 <b>{{ TotalSize }}</b></span>
-        <span class="stat stat-used"><i class="fa fa-link"></i> 已用 <b>{{ UsedCount }}</b></span>
-        <span class="stat stat-unused"><i class="fa fa-unlink"></i> 未用 <b>{{ UnusedCount }}</b></span>
-        <span class="stat stat-marked"><i class="fa fa-bookmark"></i> 已標記 <b>{{ MarkedCount }}</b></span>
-        <span class="stat" style="color:#999;font-size:11px;"><i class="fa fa-clock-o"></i> {{ CacheTime }}</span>
-        <span class="toolbar-right">
-          <button class="layui-btn layui-btn-sm layui-btn-danger" id="btn-clean"><i class="fa fa-trash-o"></i> 清理未使用</button>
-          <button class="layui-btn layui-btn-sm layui-btn-warm" id="btn-backup"><i class="fa fa-recycle"></i> 回收站</button>
-          <button class="layui-btn layui-btn-sm layui-btn-normal" id="btn-refresh"><i class="fa fa-refresh"></i> 重新掃描</button>
-        </span>
+        <div class="media-toolbar">
+          <span class="stat stat-total"><i class="fa fa-folder-open-o"></i> 總計 <b>{{ Total }}</b> 個</span>
+          <span class="stat"><i class="fa fa-database"></i> 大小 <b>{{ TotalSize }}</b></span>
+          <span class="stat stat-used"><i class="fa fa-link"></i> 已用 <b>{{ UsedCount }}</b></span>
+          <span class="stat stat-unused"><i class="fa fa-unlink"></i> 未用 <b>{{ UnusedCount }}</b></span>
+          <span class="stat stat-marked"><i class="fa fa-bookmark"></i> 已標記 <b>{{ MarkedCount }}</b></span>
+          <span class="stat" style="color:#999;font-size:11px;"><i class="fa fa-clock-o"></i> {{ CacheTime }}</span>
+          <span class="toolbar-right">
+            <button class="layui-btn layui-btn-sm layui-btn-danger" id="btn-clean"><i class="fa fa-trash-o"></i> 清理未使用</button>
+            <button class="layui-btn layui-btn-sm layui-btn-warm" id="btn-backup"><i class="fa fa-recycle"></i> 回收站</button>
+            <button class="layui-btn layui-btn-sm layui-btn-normal" id="btn-refresh"><i class="fa fa-refresh"></i> 重新掃描</button>
+          </span>
+        </div>
+
+        <div class="filter-bar">
+          <button class="layui-btn layui-btn-sm layui-btn-primary filter-btn active" data-filter="all">全部</button>
+          <button class="layui-btn layui-btn-sm layui-btn-primary filter-btn" data-filter="image">圖片</button>
+          <button class="layui-btn layui-btn-sm layui-btn-primary filter-btn" data-filter="document">文檔</button>
+          <button class="layui-btn layui-btn-sm layui-btn-primary filter-btn" data-filter="video">視頻</button>
+          <button class="layui-btn layui-btn-sm layui-btn-primary filter-btn" data-filter="unused">僅未使用</button>
+          <button class="layui-btn layui-btn-sm layui-btn-primary filter-btn" data-filter="marked">僅已標記</button>
+          <input type="text" class="search-input" id="search-input" placeholder="搜索文件名...">
+        </div>
+
+        <div class="media-grid" id="media-grid"></div>
+        <div class="pagination-bar" id="pagination-bar"></div>
       </div>
-
-      <div class="filter-bar">
-        <button class="layui-btn layui-btn-sm layui-btn-primary filter-btn active" data-filter="all">全部</button>
-        <button class="layui-btn layui-btn-sm layui-btn-primary filter-btn" data-filter="image">圖片</button>
-        <button class="layui-btn layui-btn-sm layui-btn-primary filter-btn" data-filter="document">文檔</button>
-        <button class="layui-btn layui-btn-sm layui-btn-primary filter-btn" data-filter="video">視頻</button>
-        <button class="layui-btn layui-btn-sm layui-btn-primary filter-btn" data-filter="unused">僅未使用</button>
-        <button class="layui-btn layui-btn-sm layui-btn-primary filter-btn" data-filter="marked">僅已標記</button>
-        <input type="text" class="search-input" id="search-input" placeholder="搜索文件名...">
-      </div>
-
-      <div class="media-grid" id="media-grid"></div>
-      <div class="pagination-bar" id="pagination-bar"></div>
-
     </div>
   </div>
 </div>
 
-<script src="{APP_THEME_DIR}/layui/layui.all.js?v=v2.5.4"></script>
 <script>
 $(function(){
     var layer = layui.layer;
@@ -213,7 +213,7 @@ $(function(){
         var end = Math.min(totalPages, page + 2);
         for (var i = start; i <= end; i++) {
             if (i === page) {
-                html += '<span class="layui-laypage-curr">' + i + '</span>';
+                html += '<span class="layui-laypage-curr"><em class="layui-laypage-em"></em><em>' + i + '</em></span>';
             } else {
                 html += '<a href="javascript:;" data-page="' + i + '">' + i + '</a>';
             }
@@ -312,6 +312,7 @@ $(function(){
                 layer.close(loadIdx);
                 if (!res.code) { layer.msg(res.msg, {icon: 2}); return; }
                 var d = res.data;
+                d.usages = d.usages || [];
 
                 var html = '<div style="padding:15px 20px;">';
                 html += '<table class="layui-table" lay-skin="line" style="margin:0;">';
@@ -384,7 +385,9 @@ $(function(){
                     headers: { 'X-Requested-With': 'XMLHttpRequest' },
                     success: function(res) {
                         layer.msg(res.msg, { icon: res.code ? 1 : 2, time: 2000 });
-                        setTimeout(function() { location.reload(); }, 1500);
+                        if (res.code) {
+                            setTimeout(function() { location.reload(); }, 1500);
+                        }
                     }
                 });
             }
@@ -403,6 +406,7 @@ $(function(){
                 layer.close(loadIdx);
                 if (!res.code) { layer.msg(res.msg, {icon: 2}); return; }
                 var d = res.data;
+                d.files = d.files || [];
                 var html = '<div style="padding:15px;">';
 
                 html += '<div class="backup-bar" style="margin-bottom:10px;border:1px solid #eee;border-radius:4px;">';
@@ -470,6 +474,7 @@ $(function(){
                 layer.msg(res.msg, { icon: res.code ? 1 : 2, time: 1500 });
                 if (res.code) {
                     $btn.closest('.backup-item').fadeOut(300, function(){ $(this).remove(); });
+                    loadPage(currentPage);
                 }
             },
             complete: function() { $btn.prop('disabled', false); }
@@ -491,7 +496,9 @@ $(function(){
                     headers: { 'X-Requested-With': 'XMLHttpRequest' },
                     success: function(res) {
                         layer.msg(res.msg, { icon: res.code ? 1 : 2, time: 2000 });
-                        setTimeout(function() { location.reload(); }, 1500);
+                        if (res.code) {
+                            setTimeout(function() { location.reload(); }, 1500);
+                        }
                     }
                 });
             }

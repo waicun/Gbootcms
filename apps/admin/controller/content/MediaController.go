@@ -58,6 +58,7 @@ type mediaCacheData struct {
 var (
 	mediaCache   *mediaCacheData
 	mediaCacheMu sync.RWMutex
+	scanMu       sync.Mutex
 	// cacheTTL 縮短為 5 分鐘，避免長時間持有過時的「已用」狀態
 	cacheTTL = 5 * time.Minute
 )
@@ -113,8 +114,20 @@ func invalidateCache() {
 	common.MarkMediaCacheDirty()
 }
 
-// doScan 執行實際掃描，帶超時保護
+// doScan 執行實際掃描，帶超時保護與並發保護
 func doScan() *mediaCacheData {
+	scanMu.Lock()
+	defer scanMu.Unlock()
+
+	// 雙重檢查：獲取鎖後再次確認快取是否已被剛完成的掃描填充
+	mediaCacheMu.RLock()
+	if mediaCache != nil && !mediaCache.Scanning && !isDirty() && time.Since(mediaCache.ScanTime) <= cacheTTL {
+		c := mediaCache
+		mediaCacheMu.RUnlock()
+		return c
+	}
+	mediaCacheMu.RUnlock()
+
 	mediaCacheMu.Lock()
 	// 標記正在掃描
 	if mediaCache != nil {
@@ -216,7 +229,7 @@ var fileRefs = []refTable{
 	{"ay_slide", "id", "title", []refColumn{{"pic", "pic(輪播圖)"}, {"pic_mobile", "pic_mobile(移動端)"}}},
 	{"ay_link", "id", "name", []refColumn{{"logo", "logo(Logo)"}}},
 	{"ay_company", "id", "name", []refColumn{{"weixin", "weixin(微信)"}, {"blicense", "blicense(證照)"}}},
-	{"ay_site", "id", "name", []refColumn{{"logo", "logo(Logo)"}}},
+	{"ay_site", "id", "title", []refColumn{{"logo", "logo(Logo)"}}},
 	{"ay_member", "id", "username", []refColumn{{"headpic", "headpic(頭像)"}}},
 }
 
@@ -416,12 +429,34 @@ func (c *MediaController) Mark(ctx *gin.Context) {
 			c.JSONFail(ctx, "取消標記失敗："+err.Error())
 			return
 		}
+		mediaCacheMu.Lock()
+		if mediaCache != nil && mediaCache.MarkedPaths != nil {
+			base := strings.TrimPrefix(np, "static/")
+			delete(mediaCache.MarkedPaths, np)
+			delete(mediaCache.MarkedPaths, "/"+np)
+			delete(mediaCache.MarkedPaths, base)
+			delete(mediaCache.MarkedPaths, "/"+base)
+		}
+		mediaCacheMu.Unlock()
+		common.MarkMediaCacheDirty()
+
 		c.JSONOKMsg(ctx, "已取消標記")
 	} else {
 		if err := db.DB.WithContext(ctx.Request.Context()).Create(&contentModel.MediaMark{Path: np}).Error; err != nil {
 			c.JSONFail(ctx, "標記失敗："+err.Error())
 			return
 		}
+		mediaCacheMu.Lock()
+		if mediaCache != nil && mediaCache.MarkedPaths != nil {
+			base := strings.TrimPrefix(np, "static/")
+			mediaCache.MarkedPaths[np] = true
+			mediaCache.MarkedPaths["/"+np] = true
+			mediaCache.MarkedPaths[base] = true
+			mediaCache.MarkedPaths["/"+base] = true
+		}
+		mediaCacheMu.Unlock()
+		common.MarkMediaCacheDirty()
+
 		c.JSONOKMsg(ctx, "已標記為保護")
 	}
 }
@@ -500,7 +535,7 @@ func (c *MediaController) BackupList(ctx *gin.Context) {
 		SizeStr string `json:"size_str"`
 		ModTime string `json:"mod_time"`
 	}
-	var files []BackupFile
+	files := make([]BackupFile, 0)
 	filepath.Walk(backupDir, func(path string, info os.FileInfo, err error) error {
 		if err != nil || info.IsDir() {
 			return nil
@@ -715,7 +750,7 @@ func getImageDimension(path string) (int, int) {
 
 // findUsages 查找文件在數據庫中的使用位置
 func findUsages(filePath string) []UsageInfo {
-	var usages []UsageInfo
+	usages := make([]UsageInfo, 0)
 	np := normalizePath(filePath)
 	base := strings.TrimPrefix(np, "static/")
 
@@ -745,11 +780,14 @@ func findUsages(filePath string) []UsageInfo {
 				continue
 			}
 
-			if vals[0] == nil || vals[1] == nil {
+			if vals[0] == nil {
 				continue
 			}
 			id, _ := strconv.Atoi(*vals[0])
-			name := *vals[1]
+			name := "-"
+			if vals[1] != nil && *vals[1] != "" {
+				name = *vals[1]
+			}
 
 			for i, c := range rt.columns {
 				if vals[i+2] != nil && pathMatchField(*vals[i+2], np, base) {

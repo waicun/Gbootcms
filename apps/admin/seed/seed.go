@@ -29,6 +29,7 @@ func SeedData() {
 		// 用戶表非空：跳過首次種子，但仍要確保選單是最新版本
 		ensureArea()
 		ensureMenuVersion()
+		ensureUpgradeMenu()
 		ensureMemberConfigs()
 		return
 	}
@@ -91,6 +92,30 @@ func ensureMenuVersion() {
 		Type:       0,
 		Shortcut:   0,
 		UpdateUser: "system",
+		UpdateTime: time.Now(),
+	})
+}
+
+// ensureUpgradeMenu 確保系統管理下的「系統更新」選單項目存在（冪等）
+func ensureUpgradeMenu() {
+	var count int64
+	db.DB.Model(&system.Menu{}).Where("mcode = ?", "M107").Count(&count)
+	if count > 0 {
+		return
+	}
+	db.DB.Create(&system.Menu{
+		Mcode:      "M107",
+		Pcode:      "M101",
+		Name:       "系統更新",
+		URL:        "/admin/Upgrade/index",
+		Ico:        "fa-cloud-upload",
+		Sorting:    906,
+		Status:     1,
+		Shortcut:   0,
+		Type:       1,
+		CreateUser: "admin",
+		UpdateUser: "admin",
+		CreateTime: time.Now(),
 		UpdateTime: time.Now(),
 	})
 }
@@ -224,9 +249,9 @@ func seedMenus(now time.Time) {
 		{Mcode: "M104", Pcode: "M101", Name: "系統角色", URL: "/admin/Role/index", Ico: "fa-hand-stop-o", Sorting: 903, Status: 1, Shortcut: 0, Type: 1},
 		{Mcode: "M105", Pcode: "M101", Name: "系統用戶", URL: "/admin/User/index", Ico: "fa-users", Sorting: 904, Status: 1, Shortcut: 0, Type: 1},
 		{Mcode: "M106", Pcode: "M101", Name: "系統日誌", URL: "/admin/Syslog/index", Ico: "fa-history", Sorting: 905, Status: 1, Shortcut: 0, Type: 1},
+		{Mcode: "M107", Pcode: "M101", Name: "系統更新", URL: "/admin/Upgrade/index", Ico: "fa-cloud-upload", Sorting: 906, Status: 1, Shortcut: 0, Type: 1},
 		{Mcode: "M108", Pcode: "M101", Name: "資料庫管理", URL: "/admin/Database/index", Ico: "fa-database", Sorting: 907, Status: 1, Shortcut: 0, Type: 1},
 		{Mcode: "M109", Pcode: "M101", Name: "伺服器資訊", URL: "/admin/Site/server", Ico: "fa-info-circle", Sorting: 908, Status: 1, Shortcut: 0, Type: 1},
-		{Mcode: "M1101", Pcode: "M101", Name: "媒體庫", URL: "/admin/content/media/index", Ico: "fa-photo", Sorting: 909, Status: 1, Shortcut: 0, Type: 1},
 	}
 	for _, m := range menus {
 		m.CreateUser = "admin"

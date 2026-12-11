@@ -10,6 +10,8 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"os"
+	"path/filepath"
 	"runtime"
 	"strconv"
 	"strings"
@@ -35,13 +37,14 @@ type ReleaseInfo struct {
 }
 
 type CheckResult struct {
-	HasUpdate      bool          `json:"has_update"`
-	CurrentVersion string        `json:"current_version"`
-	LatestVersion  string        `json:"latest_version"`
-	ReleaseTitle   string        `json:"release_title"`
-	ReleaseNotes   string        `json:"release_notes"`
-	PublishedAt    string        `json:"published_at"`
-	TargetAsset    *ReleaseAsset `json:"target_asset"`
+	HasUpdate      bool           `json:"has_update"`
+	CurrentVersion string         `json:"current_version"`
+	LatestVersion  string         `json:"latest_version"`
+	ReleaseTitle   string         `json:"release_title"`
+	ReleaseNotes   string         `json:"release_notes"`
+	PublishedAt    string         `json:"published_at"`
+	TargetAsset    *ReleaseAsset  `json:"target_asset"`
+	Assets         []ReleaseAsset `json:"assets,omitempty"`
 }
 
 // CompareVersions 比對兩個語義版本號 (如 v1.0.1 vs v1.0.0)
@@ -76,17 +79,109 @@ func CompareVersions(v1, v2 string) int {
 	return 0
 }
 
-// MatchTargetAsset 依當前系統平臺 (OS/Arch) 自動匹配 Release 資產
+// MatchTargetAsset 依當前系統平臺 (OS/Arch) 精確匹配 Release 資產
 func MatchTargetAsset(assets []ReleaseAsset, goos, goarch string) *ReleaseAsset {
+	// 第一優先：精確匹配 OS 與 Arch (如 linux + amd64, linux + arm64, windows + amd64, windows + arm64)
 	for i := range assets {
 		a := &assets[i]
 		lower := strings.ToLower(a.Name)
 		if goos == "linux" && strings.Contains(lower, "linux") && strings.HasSuffix(lower, ".tar.gz") {
-			return a
+			// 精確匹配架構 (amd64 / arm64)
+			if strings.Contains(lower, goarch) {
+				return a
+			}
 		}
 		if goos == "windows" && strings.Contains(lower, "windows") && strings.HasSuffix(lower, ".zip") {
-			return a
+			if strings.Contains(lower, goarch) {
+				return a
+			}
 		}
+	}
+
+	// 第二優先 (回退相容)：若系統為 amd64 且資產未標註 arch (例如舊版名 gbootcms-linux.tar.gz)，
+	// 只要不包含 arm/arm64，即視為相容的 amd64 預設資產
+	if goarch == "amd64" {
+		for i := range assets {
+			a := &assets[i]
+			lower := strings.ToLower(a.Name)
+			if goos == "linux" && strings.Contains(lower, "linux") && strings.HasSuffix(lower, ".tar.gz") {
+				if !strings.Contains(lower, "arm64") && !strings.Contains(lower, "arm") {
+					return a
+				}
+			}
+			if goos == "windows" && strings.Contains(lower, "windows") && strings.HasSuffix(lower, ".zip") {
+				if !strings.Contains(lower, "arm64") && !strings.Contains(lower, "arm") {
+					return a
+				}
+			}
+		}
+	}
+
+	return nil
+}
+
+// CheckWritePermission 檢查可執行文件所在目錄是否具備寫入權限 (Pre-flight Check)
+func CheckWritePermission(execPath string) error {
+	if execPath == "" {
+		var err error
+		execPath, err = os.Executable()
+		if err != nil {
+			return fmt.Errorf("獲取可執行文件路徑失敗: %w", err)
+		}
+	}
+	dir := filepath.Dir(execPath)
+	testFile := filepath.Join(dir, fmt.Sprintf(".perm_test_%d", time.Now().UnixNano()))
+	if err := os.WriteFile(testFile, []byte("ok"), 0755); err != nil {
+		return fmt.Errorf("核心目錄缺乏寫入權限 (Permission Denied: %s)。請檢查檔案所有者權限或解除唯讀保護後重試", dir)
+	}
+	_ = os.Remove(testFile)
+	return nil
+}
+
+// BackupCurrentBinary 備份當前運行二進制為 [execPath].bak
+func BackupCurrentBinary(execPath string) (string, error) {
+	if execPath == "" {
+		var err error
+		execPath, err = os.Executable()
+		if err != nil {
+			return "", fmt.Errorf("獲取可執行文件路徑失敗: %w", err)
+		}
+	}
+	if realPath, err := filepath.EvalSymlinks(execPath); err == nil {
+		execPath = realPath
+	}
+	bakPath := execPath + ".bak"
+	data, err := os.ReadFile(execPath)
+	if err != nil {
+		return "", fmt.Errorf("讀取當前二進制檔案失敗 (%s): %w", execPath, err)
+	}
+	if err := os.WriteFile(bakPath, data, 0755); err != nil {
+		return "", fmt.Errorf("寫入備份二進制檔案失敗 (%s): %w", bakPath, err)
+	}
+	return bakPath, nil
+}
+
+// RestoreBackupBinary 自備份還原二進制檔案
+func RestoreBackupBinary(bakPath, execPath string) error {
+	if bakPath == "" {
+		return errors.New("備份檔案路徑為空")
+	}
+	if execPath == "" {
+		var err error
+		execPath, err = os.Executable()
+		if err != nil {
+			return fmt.Errorf("獲取可執行文件路徑失敗: %w", err)
+		}
+	}
+	if realPath, err := filepath.EvalSymlinks(execPath); err == nil {
+		execPath = realPath
+	}
+	data, err := os.ReadFile(bakPath)
+	if err != nil {
+		return fmt.Errorf("讀取備份檔案失敗 (%s): %w", bakPath, err)
+	}
+	if err := os.WriteFile(execPath, data, 0755); err != nil {
+		return fmt.Errorf("還原二進制檔案失敗 (%s): %w", execPath, err)
 	}
 	return nil
 }
@@ -132,6 +227,7 @@ func CheckForUpdate(repo string, currentVersion string) (*CheckResult, error) {
 		ReleaseNotes:   rel.Body,
 		PublishedAt:    rel.PublishedAt,
 		TargetAsset:    targetAsset,
+		Assets:         rel.Assets,
 	}, nil
 }
 

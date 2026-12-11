@@ -1,0 +1,277 @@
+{include file='common/head.html'}
+
+<div class="layui-body">
+	<div class="layui-tab layui-tab-brief" lay-filter="tab">
+	  <ul class="layui-tab-title">
+	    <li class="layui-this" lay-id="t1"><i class="fa fa-cloud-upload"></i> 在線更新</li>
+	    <li lay-id="t2"><i class="fa fa-book"></i> 更新說明與指南</li>
+	  </ul>
+	  <div class="layui-tab-content">
+	  	   <!-- Tab 1: 在線更新 -->
+	  	   <div class="layui-tab-item layui-show">
+				<!-- 當前版本資訊 -->
+				<table class="layui-table table-two">
+				   <thead>
+					    <tr>
+			               <th colspan="4" style="background:#f8f9fa;color:#009688;font-weight:bold;"><i class="fa fa-info-circle"></i> 當前系統版本資訊</th>
+					    </tr>
+				   </thead>
+				   <tbody>
+						<tr>
+							<th width="140">當前版本</th>
+							<td><span class="layui-badge layui-bg-blue">{{ AppVersion }}</span></td>
+							<th width="140">構建時間</th>
+							<td>{{ ReleaseTime }}</td>
+						</tr>
+						<tr>
+							<th>Git Commit</th>
+							<td><code>{{ GitCommit }}</code></td>
+							<th>官方倉庫</th>
+							<td><a href="https://github.com/{{ Repo }}" target="_blank" style="color:#01AAED;"><i class="fa fa-github"></i> {{ Repo }} <i class="fa fa-external-link"></i></a></td>
+						</tr>
+						<tr>
+							<th>二進制架構</th>
+							<td>原生 ELF / {{ OS }} ({{ Arch }})</td>
+							<th>編譯運行時</th>
+							<td>{{ GoVersion }}</td>
+						</tr>
+					</tbody>
+				</table>
+
+				<!-- 更新檢查面板 -->
+				<div style="margin-top: 20px; padding: 20px; background: #fafafa; border: 1px solid #e6e6e6; border-radius: 4px;">
+					<div style="display: flex; align-items: center; justify-content: space-between;">
+						<div>
+							<h3 style="font-weight: bold; font-size: 16px; color: #333;"><i class="fa fa-refresh" style="color:#009688;"></i> 系統在線自動更新</h3>
+							<p style="margin-top: 5px; color: #666; font-size: 13px;">連線官方 GitHub Releases 查詢最新編譯發行包，支援二進制原地原子替換與自重啟。</p>
+						</div>
+						<div>
+							<button id="btnCheckNow" class="layui-btn layui-btn-normal"><i class="fa fa-refresh"></i> 檢查最新版本</button>
+						</div>
+					</div>
+
+					<!-- 動態結果卡片 -->
+					<div id="updateCard" style="display:none; margin-top: 20px; padding: 18px; background: #fff; border: 1px solid #d2d2d2; border-radius: 4px;">
+						<div id="updateContent"></div>
+					</div>
+				</div>
+	  	   </div>
+
+	  	   <!-- Tab 2: 更新說明與指南 -->
+	  	   <div class="layui-tab-item">
+				<div style="padding: 10px 5px; line-height: 26px; color: #444; font-size: 14px;">
+					<h3 style="font-size: 16px; font-weight: bold; margin-bottom: 12px; color: #333;"><i class="fa fa-shield" style="color:#009688;"></i> 在線升級工作原理與安全保障</h3>
+					
+					<p><strong>1. 原地二進制替換 (In-Place Self-Update)</strong><br>
+					GbootCMS 採用現代 Go 語言進程級自升級技術。點擊升級後，系統將自動從 GitHub Releases 下載對應平臺（Linux amd64 或 Windows）的發行壓縮包，解壓並透過原子重命名將運行中的二進制程式替換為最新版本，完全不需要重新佈署伺服器。
+					</p>
+					
+					<p style="margin-top: 12px;"><strong>2. 進程自動重啟 (Process Auto-Restart)</strong><br>
+					二進制文件替換完成後，系統會發送成功信號至瀏覽器，並在 2 秒後由服務管理器（Docker / 1Panel 守護進程 / systemd）自動重啟進程以加載新二進制，全程停機時間通常小於 1 秒。
+					</p>
+
+					<p style="margin-top: 12px;"><strong>3. 容器與 1Panel 環境防篡改注意事項</strong><br>
+					若您的 1Panel 網站已開啟<strong>「網站防篡改」</strong>或文件只讀保護，在線升級會因寫入被攔截而失敗。請先在 1Panel 網站安全中將防篡改保護暫停，升級成功並確認正常後再次開啟即可。
+					</p>
+
+					<p style="margin-top: 12px;"><strong>4. 資料庫向下兼容</strong><br>
+					GbootCMS 內建升級數據種子自檢機制。系統重新啟動後會自動補齊新增的模型欄位、配置鍵與選單項目，現有文章數據、留言記錄、管理員帳號與上傳媒體均完整保留，絕不覆蓋損壞。
+					</p>
+				</div>
+	  	   </div>
+	  </div>
+	</div>
+</div>
+
+<script>
+$(function(){
+    var layer = (typeof layui !== 'undefined' && layui.layer) ? layui.layer : window.layer;
+    var $ = window.jQuery || layui.$;
+
+    function startRestartHealthProbe(targetVersion) {
+        var cleanTarget = (targetVersion || '').replace(/^[vV]/, '').trim();
+        var attempts = 0;
+        var maxAttempts = 25;
+        var probeIdx = layer.msg('正在等待服務平滑重啟... (第 1/' + maxAttempts + ' 次檢測)', {icon: 16, shade: 0.6, time: 0});
+        var inFlight = false;
+
+        var timer = setInterval(function() {
+            if (inFlight) {
+                return;
+            }
+            attempts++;
+            if (attempts > maxAttempts) {
+                clearInterval(timer);
+                layer.close(probeIdx);
+                layer.alert('服務重啟耗時較長，請檢查主機容器狀態，或手動刷新頁面。', {
+                    icon: 0,
+                    title: '重啟超時',
+                    btn: ['手動刷新頁面']
+                }, function(){
+                    location.reload();
+                });
+                return;
+            }
+
+            $('#layui-layer' + probeIdx + ' .layui-layer-content').html('<i class="layui-layer-ico layui-layer-ico16"></i>服務重啟中，請稍候... (第 ' + attempts + '/' + maxAttempts + ' 次檢測)');
+
+            inFlight = true;
+            $.ajax({
+                url: '/api/version?t=' + new Date().getTime(),
+                type: 'GET',
+                dataType: 'json',
+                timeout: 2000,
+                success: function(res) {
+                    inFlight = false;
+                    if (res && res.code === 1 && res.data) {
+                        var curVer = (res.data.version || '').replace(/^[vV]/, '').trim();
+                        var fullVer = (res.data.full || '').replace(/^[vV]/, '').trim();
+                        if (cleanTarget && (curVer === cleanTarget || fullVer === cleanTarget || (res.data.full && res.data.full.indexOf(cleanTarget) !== -1))) {
+                            clearInterval(timer);
+                            layer.close(probeIdx);
+                            layer.alert('系統已成功平滑升級至 ' + targetVersion + '！', {icon: 1, title: '升級成功'}, function(){
+                                location.reload();
+                            });
+                        }
+                    }
+                },
+                error: function() {
+                    inFlight = false;
+                    if (attempts >= maxAttempts) {
+                        clearInterval(timer);
+                        layer.close(probeIdx);
+                        layer.alert('服務重啟耗時較長，請檢查主機容器狀態，或手動刷新頁面。', {
+                            icon: 0,
+                            title: '重啟超時',
+                            btn: ['手動刷新頁面']
+                        }, function(){
+                            location.reload();
+                        });
+                        return;
+                    }
+                    $('#layui-layer' + probeIdx + ' .layui-layer-content').html('<i class="layui-layer-ico layui-layer-ico16"></i>服務重啟中，請稍候... (第 ' + attempts + '/' + maxAttempts + ' 次檢測)');
+                }
+            });
+        }, 1200);
+    }
+
+    $('#btnCheckNow').on('click', function(){
+        var $btn = $(this);
+        var origHtml = $btn.html();
+        $btn.prop('disabled', true).addClass('layui-btn-disabled').html('<i class="fa fa-spinner fa-spin"></i> 正在檢查最新版本...');
+        var loadIdx = layer.load(2, {shade: [0.15, '#fff']});
+
+        $.ajax({
+            url: '/admin/upgrade/check?t=' + new Date().getTime(),
+            type: 'GET',
+            dataType: 'json',
+            timeout: 10000
+        }).done(function(res){
+            layer.close(loadIdx);
+            $btn.prop('disabled', false).removeClass('layui-btn-disabled').html(origHtml);
+
+            if(!res || res.code !== 1) {
+                $('#updateCard').show();
+                $('#updateContent').html('<div style="text-align: center; padding: 18px 0; color: #FF5722;">' +
+                    '<i class="fa fa-exclamation-circle" style="font-size: 32px;"></i>' +
+                    '<p style="margin-top: 8px; font-weight: bold;">' + ((res && res.msg) || '檢查更新失敗') + '</p>' +
+                '</div>');
+                layer.alert((res && res.msg) || '檢查更新失敗', {icon: 2, title: '檢查異常'});
+                return;
+            }
+            var data = res.data;
+            $('#updateCard').show();
+
+            if(!data.has_update) {
+                var latestHtml = '<div style="text-align: center; padding: 25px 0;">' +
+                    '<div style="width: 52px; height: 52px; margin: 0 auto 12px; background: #e8f8f0; border-radius: 50%; display: flex; align-items: center; justify-content: center;">' +
+                        '<i class="fa fa-check" style="font-size: 26px; color: #5FB878;"></i>' +
+                    '</div>' +
+                    '<h4 style="margin-top: 10px; font-weight: bold; font-size: 16px; color: #333;">當前系統已是最新版本</h4>' +
+                    '<p style="margin-top: 8px; font-size: 14px; color: #1E9FFF; font-weight: bold;">GbootCMS ' + data.current_version + '</p>' +
+                    '<p style="margin-top: 6px; color: #888; font-size: 13px;">官方發行標籤：' + (data.latest_version || data.current_version) + ' | 檢測狀態：官方 GitHub 發行庫已無更高版本需要更新</p>' +
+                    '</div>';
+                $('#updateContent').html(latestHtml);
+                layer.msg('檢查完畢：當前已是最新版本 (' + data.current_version + ')', {icon: 1});
+                return;
+            }
+
+            var assetInfo = '未找到匹配平臺資產';
+            var assetSize = '';
+            if (data.target_asset) {
+                assetInfo = data.target_asset.name;
+                assetSize = (data.target_asset.size / 1024 / 1024).toFixed(2) + ' MB';
+            }
+
+            var updateHtml = '<div>' +
+                '<div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid #eee; padding-bottom:12px;">' +
+                    '<div>' +
+                        '<span style="font-size: 16px; font-weight: bold; color: #1E9FFF;"><i class="fa fa-arrow-circle-up"></i> 發現新版本：' + data.latest_version + '</span>' +
+                        '<span class="layui-badge layui-bg-gray" style="margin-left: 8px;">當前：' + data.current_version + '</span>' +
+                    '</div>' +
+                    '<span style="color: #999; font-size: 13px;"><i class="fa fa-clock-o"></i> 發布時間：' + (data.published_at || '近期') + '</span>' +
+                '</div>' +
+                '<div style="margin-top: 15px;">' +
+                    '<p style="font-weight: bold; color: #333; margin-bottom: 6px;">發行標題：' + (data.release_title || data.latest_version) + '</p>' +
+                    '<p style="font-weight: bold; color: #555; margin-bottom: 6px;">更新日誌：</p>' +
+                    '<pre style="padding: 12px; background: #f8f8f8; border-radius: 4px; font-size: 13px; line-height: 20px; max-height: 220px; overflow-y: auto; white-space: pre-wrap; font-family: monospace;">' + (data.release_notes || '暫無詳細更新說明') + '</pre>' +
+                '</div>' +
+                '<div style="margin-top: 15px; display: flex; justify-content: space-between; align-items: center; background: #fdfdfd; padding: 12px; border: 1px dashed #e2e2e2; border-radius: 4px;">' +
+                    '<div style="font-size: 13px; color: #666;">' +
+                        '<span><strong>適配資產：</strong>' + assetInfo + '</span>' +
+                        (assetSize ? '<span style="margin-left: 15px;"><strong>檔案大小：</strong>' + assetSize + '</span>' : '') +
+                    '</div>' +
+                    '<button id="btnApplyUpdate" class="layui-btn layui-btn-danger"><i class="fa fa-cloud-download"></i> 立即在線升級</button>' +
+                '</div>' +
+            '</div>';
+
+            $('#updateContent').html(updateHtml);
+
+            $('#btnApplyUpdate').on('click', function(){
+                layer.confirm('確定要將系統從 <strong>' + data.current_version + '</strong> 升級至 <strong>' + data.latest_version + '</strong> 嗎？<br><span style="color:#FF5722; font-size:12px;">升級過程將替換程式檔案並平滑重啟服務。請確保核心目錄具備寫入權限。</span>', {
+                    title: '確認在線升級',
+                    icon: 3
+                }, function(confirmIdx){
+                    layer.close(confirmIdx);
+                    var upgLoad = layer.msg('正在下載最新二進制發行資產並執行原地替換，請勿關閉視窗...', {icon: 16, shade: 0.5, time: 0});
+                    $.post('/admin/upgrade/apply', function(upgRes){
+                        layer.close(upgLoad);
+                        if(upgRes.code === 1) {
+                            var targetVer = (upgRes.data && upgRes.data.latest_version) || data.latest_version;
+                            startRestartHealthProbe(targetVer);
+                        } else {
+                            layer.alert(upgRes.msg || '升級失敗', {icon: 2, title: '升級提示'});
+                        }
+                    }).fail(function(){
+                        layer.close(upgLoad);
+                        startRestartHealthProbe(data.latest_version);
+                    });
+                });
+            });
+        }).fail(function(){
+            layer.close(loadIdx);
+            $btn.prop('disabled', false).removeClass('layui-btn-disabled').html(origHtml);
+            $('#updateCard').show();
+            $('#updateContent').html('<div style="text-align: center; padding: 20px 0; color: #FF5722;">' +
+                '<i class="fa fa-exclamation-triangle" style="font-size: 36px;"></i>' +
+                '<h4 style="margin-top: 10px; font-weight: bold;">無法連線至 GitHub 更新服務器</h4>' +
+                '<p style="margin-top: 6px; color: #888; font-size: 13px;">網路請求超時或 GitHub API 暫時不可達</p>' +
+                '<div style="margin-top: 15px;">' +
+                    '<a href="https://github.com/waicun/Gbootcms/releases" target="_blank" class="layui-btn layui-btn-sm layui-btn-primary"><i class="fa fa-external-link"></i> 前往官方 Releases 手動查看</a>' +
+                '</div>' +
+            '</div>');
+            layer.alert('網路請求失敗，無法連接 GitHub 更新服務。<br><span style="color:#888;font-size:12px;">請確認伺服器網路或前往官方倉庫查看發行版本。</span>', {
+                icon: 2,
+                title: '連線提示',
+                btn: ['前往 GitHub 倉庫', '關閉'],
+                yes: function(idx){
+                    layer.close(idx);
+                    window.open('https://github.com/waicun/Gbootcms/releases', '_blank');
+                }
+            });
+        });
+    });
+});
+</script>
+
+{include file='common/foot.html'}

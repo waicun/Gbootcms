@@ -45,8 +45,8 @@ func Render(c *gin.Context, tpl string, data gin.H) {
 
 	// Inject CMS constants
 	data["CmsName"] = db.GetConfigValue("cmsname", "Gbootcms")
-	data["CoreVersion"] = version.Version
-	data["AppVersion"] = version.Version
+	data["CoreVersion"] = version.Clean()
+	data["AppVersion"] = version.Full()
 	data["ReleaseTime"] = version.BuildTime
 	data["SiteDir"] = "/"
 	data["AppThemeDir"] = "/static/admin"

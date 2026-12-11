@@ -5,6 +5,9 @@ import (
 	"archive/zip"
 	"bytes"
 	"compress/gzip"
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -102,5 +105,103 @@ func TestExtractBinaryFromZip(t *testing.T) {
 	}
 	if !bytes.Equal(extracted, content) {
 		t.Errorf("Extracted bytes mismatch: got %s, expected %s", string(extracted), string(content))
+	}
+}
+
+func TestMatchTargetAssetExactArch(t *testing.T) {
+	assets := []ReleaseAsset{
+		{Name: "gbootcms-linux-arm64.tar.gz", BrowserDownloadURL: "https://example.com/arm64.tar.gz"},
+		{Name: "gbootcms-linux-amd64.tar.gz", BrowserDownloadURL: "https://example.com/amd64.tar.gz"},
+		{Name: "gbootcms-windows-amd64.zip", BrowserDownloadURL: "https://example.com/win-amd64.zip"},
+		{Name: "gbootcms-windows-arm64.zip", BrowserDownloadURL: "https://example.com/win-arm64.zip"},
+	}
+
+	linuxAmd := MatchTargetAsset(assets, "linux", "amd64")
+	if linuxAmd == nil || linuxAmd.Name != "gbootcms-linux-amd64.tar.gz" {
+		t.Fatalf("Expected linux-amd64, got %v", linuxAmd)
+	}
+
+	linuxArm := MatchTargetAsset(assets, "linux", "arm64")
+	if linuxArm == nil || linuxArm.Name != "gbootcms-linux-arm64.tar.gz" {
+		t.Fatalf("Expected linux-arm64, got %v", linuxArm)
+	}
+
+	winAmd := MatchTargetAsset(assets, "windows", "amd64")
+	if winAmd == nil || winAmd.Name != "gbootcms-windows-amd64.zip" {
+		t.Fatalf("Expected windows-amd64, got %v", winAmd)
+	}
+
+	winArm := MatchTargetAsset(assets, "windows", "arm64")
+	if winArm == nil || winArm.Name != "gbootcms-windows-arm64.zip" {
+		t.Fatalf("Expected windows-arm64, got %v", winArm)
+	}
+}
+
+func TestCheckWritePermission(t *testing.T) {
+	tempDir := t.TempDir()
+	dummyExec := filepath.Join(tempDir, "gbootcms")
+	if err := os.WriteFile(dummyExec, []byte("dummy-bin"), 0755); err != nil {
+		t.Fatalf("Failed to create dummy binary: %v", err)
+	}
+
+	// 驗證正常目錄可寫
+	if err := CheckWritePermission(dummyExec); err != nil {
+		t.Fatalf("CheckWritePermission should succeed, got error: %v", err)
+	}
+
+	// 驗證臨時測試檔案已被及時清理
+	entries, err := os.ReadDir(tempDir)
+	if err != nil {
+		t.Fatalf("Failed to read dir: %v", err)
+	}
+	for _, entry := range entries {
+		if strings.HasPrefix(entry.Name(), ".perm_test_") {
+			t.Fatalf("Temporary permission file was not cleaned up: %s", entry.Name())
+		}
+	}
+}
+
+func TestBackupAndRestoreBinary(t *testing.T) {
+	tempDir := t.TempDir()
+	dummyExec := filepath.Join(tempDir, "gbootcms")
+	originalContent := []byte("original-binary-v1.0.0")
+	if err := os.WriteFile(dummyExec, originalContent, 0755); err != nil {
+		t.Fatalf("Failed to create dummy binary: %v", err)
+	}
+
+	// 1. 測試建立備份
+	bakPath, err := BackupCurrentBinary(dummyExec)
+	if err != nil {
+		t.Fatalf("BackupCurrentBinary failed: %v", err)
+	}
+	if bakPath != dummyExec+".bak" {
+		t.Fatalf("Expected bakPath to be %s, got %s", dummyExec+".bak", bakPath)
+	}
+
+	bakData, err := os.ReadFile(bakPath)
+	if err != nil {
+		t.Fatalf("Failed to read backup file: %v", err)
+	}
+	if !bytes.Equal(bakData, originalContent) {
+		t.Fatalf("Backup content mismatch: got %s, expected %s", string(bakData), string(originalContent))
+	}
+
+	// 2. 模擬更新失敗或二進制損壞
+	brokenContent := []byte("broken-binary-corrupted")
+	if err := os.WriteFile(dummyExec, brokenContent, 0755); err != nil {
+		t.Fatalf("Failed to write broken binary: %v", err)
+	}
+
+	// 3. 測試還原備份
+	if err := RestoreBackupBinary(bakPath, dummyExec); err != nil {
+		t.Fatalf("RestoreBackupBinary failed: %v", err)
+	}
+
+	restoredData, err := os.ReadFile(dummyExec)
+	if err != nil {
+		t.Fatalf("Failed to read restored binary: %v", err)
+	}
+	if !bytes.Equal(restoredData, originalContent) {
+		t.Fatalf("Restored content mismatch: got %s, expected %s", string(restoredData), string(originalContent))
 	}
 }
